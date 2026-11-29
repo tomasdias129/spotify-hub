@@ -10,7 +10,10 @@ export default function Playlists() {
   if (!getTokens())
     return (
       <div className="page">
-        <h1>Playlists</h1>
+        <div className="page-header">
+          <h1>Playlists</h1>
+          <Link to="/playlists/ia" className="btn btn-small">🤖 IA</Link>
+        </div>
         <ConnectSpotify text="Para veres e editares as tuas playlists." />
       </div>
     )

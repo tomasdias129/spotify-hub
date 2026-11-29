@@ -38,17 +38,7 @@ export default function AiPlaylist() {
   const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<{ id: string; name: string } | null>(null)
 
-  if (!getTokens())
-    return (
-      <div className="page">
-        <Link to="/playlists" className="back">← Playlists</Link>
-        <h1>🤖 Playlist com IA</h1>
-        <div className="card connect">
-          <p className="muted">Liga o Spotify primeiro.</p>
-          <button className="btn btn-spotify" onClick={login}>Entrar com Spotify</button>
-        </div>
-      </div>
-    )
+  const spotify = !!getTokens()
 
   async function generate() {
     setError(null)
@@ -69,7 +59,7 @@ export default function AiPlaylist() {
         const s = data.songs[i]
         let track: Track | null = null
         try {
-          track = await findTrack(s.title, s.artist)
+          if (spotify) track = await findTrack(s.title, s.artist)
         } catch {
           /* ignora uma pesquisa falhada */
         }
@@ -159,11 +149,11 @@ export default function AiPlaylist() {
           <ul className="track-list">
             {songs.map((s, i) => (
               <li key={i}>
-                <div className={`track-row ${!s.keep ? 'dimmed' : ''}`}>
-                  {s.track ? <img src={bestImage(s.track.album.images, 64)} alt="" /> : <div className="pick-ph">❓</div>}
+                <div className={`track-row ${spotify && !s.keep ? 'dimmed' : ''}`}>
+                  {s.track ? <img src={bestImage(s.track.album.images, 64)} alt="" /> : <div className="pick-ph">{spotify ? '❓' : '🎵'}</div>}
                   <div className="track-info">
                     <strong className="ellipsis">{s.track?.name ?? s.title}</strong>
-                    <span className="muted ellipsis">{s.track ? s.track.artists.map((a) => a.name).join(', ') : `${s.artist} · não encontrada no Spotify`}</span>
+                    <span className="muted ellipsis">{s.track ? s.track.artists.map((a) => a.name).join(', ') : spotify ? `${s.artist} · não encontrada no Spotify` : s.artist}</span>
                   </div>
                   {s.track && (
                     <button
@@ -178,7 +168,12 @@ export default function AiPlaylist() {
               </li>
             ))}
           </ul>
-          {stage !== 'done' ? (
+          {!spotify ? (
+            <div className="card connect" style={{ marginTop: 12 }}>
+              <p className="muted">Para criar esta playlist no teu Spotify, entra com o Spotify (precisa de Premium).</p>
+              <button className="btn btn-spotify" onClick={login}>Entrar com Spotify</button>
+            </div>
+          ) : stage !== 'done' ? (
             <button className="btn btn-spotify ai-create" disabled={!kept || stage === 'creating'} onClick={create}>
               {stage === 'creating' ? 'A criar…' : `Criar playlist com ${kept} músicas`}
             </button>
