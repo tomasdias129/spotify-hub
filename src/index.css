@@ -413,3 +413,15 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .link-btn.inline { padding: 0; color: var(--spotify); }
 .toast { top: calc(16px + env(safe-area-inset-top)); bottom: auto !important; }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, -10px); } }
+
+/* ---------- Playlist com IA ---------- */
+.ideas { display: flex; flex-wrap: wrap; gap: 6px; }
+.idea { background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 999px; cursor: pointer; }
+.idea:hover { color: var(--text); border-color: var(--accent); }
+.ai-row { align-items: flex-end; justify-content: space-between; }
+.ai-row .field { width: 110px; }
+.ai-status { margin: 16px 0; }
+.ai-result { margin: 16px 0 8px; }
+.track-row.dimmed { opacity: 0.4; }
+.ai-create { width: 100%; margin-top: 12px; }
+.link-inline { color: var(--spotify); font-weight: 600; }

@@ -66,6 +66,11 @@ function ToolsInner() {
       <h1>{current ? `${current.icon} ${current.title}` : '🛠️ Ferramentas'}</h1>
       {!current ? (
         <div className="tool-grid">
+          <Link to="/playlists/ia" className="card tool-card">
+            <span className="tool-icon">🤖</span>
+            <strong>Playlist com IA</strong>
+            <span className="muted small">Descreve o que queres ouvir e a IA escolhe.</span>
+          </Link>
           {TOOLS.map((t) => (
             <button key={t.id} className="card tool-card" onClick={() => setTool(t.id)}>
               <span className="tool-icon">{t.icon}</span>

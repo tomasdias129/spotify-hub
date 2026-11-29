@@ -85,7 +85,8 @@ function PlaylistsInner() {
       <div className="page-header">
         <h1>Playlists</h1>
         <div className="header-actions">
-          <Link to="/playlists/ferramentas" className="btn btn-small">🛠️ Ferramentas</Link>
+          <Link to="/playlists/ia" className="btn btn-small">🤖 IA</Link>
+          <Link to="/playlists/ferramentas" className="btn btn-small">🛠️</Link>
           {!creating && (
             <button className="btn btn-spotify-sm" onClick={() => setCreating(true)}>
               + Nova
