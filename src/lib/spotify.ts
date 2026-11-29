@@ -105,3 +105,121 @@ export function timeAgo(iso: string) {
   if (diff < 86400) return `há ${Math.floor(diff / 3600)} h`
   return `há ${Math.floor(diff / 86400)} d`
 }
+
+// ---------- Playlists (Fase 2) ----------
+// Em 2026 o Spotify renomeou /tracks -> /items (e "track" -> "item") e depois
+// reverteu parte disso. Para funcionar nos dois casos, tentamos o endereço
+// novo e, se o Spotify disser que não existe, usamos o antigo.
+
+const FALLBACK_STATUSES = new Set([400, 404, 405, 410])
+
+async function withFallback<T>(attempts: [string, RequestInit?][]): Promise<T> {
+  let lastError: unknown
+  for (const [path, init] of attempts) {
+    try {
+      return await api<T>(path, init)
+    } catch (e) {
+      lastError = e
+      if (!(e instanceof SpotifyError) || !FALLBACK_STATUSES.has(e.status)) throw e
+    }
+  }
+  throw lastError
+}
+
+export interface PlaylistItem {
+  added_at: string
+  item?: Track | null
+  track?: Track | null
+}
+export const itemTrack = (i: PlaylistItem) => i.item ?? i.track ?? null
+
+async function getAll<T>(first: Paging<T>): Promise<T[]> {
+  const all = [...first.items]
+  let next = first.next
+  while (next) {
+    const page = await api<Paging<T>>(next)
+    all.push(...page.items)
+    next = page.next
+  }
+  return all
+}
+
+export async function getAllMyPlaylists() {
+  return getAll(await getMyPlaylists(50))
+}
+
+export const getPlaylist = (id: string) =>
+  api<Playlist & { snapshot_id: string; collaborative: boolean }>(
+    `/playlists/${id}?fields=id,name,description,images,owner(id,display_name),public,collaborative,snapshot_id,external_urls,tracks(total),items(total)`,
+  )
+
+export async function getPlaylistItems(id: string): Promise<PlaylistItem[]> {
+  const first = await withFallback<Paging<PlaylistItem>>([
+    [`/playlists/${id}/items?limit=50`],
+    [`/playlists/${id}/tracks?limit=50`],
+  ])
+  return getAll(first)
+}
+
+export async function createPlaylist(userId: string, name: string, description: string, isPublic: boolean) {
+  const body = JSON.stringify({ name, description, public: isPublic })
+  return withFallback<Playlist>([
+    ['/me/playlists', { method: 'POST', body }],
+    [`/users/${encodeURIComponent(userId)}/playlists`, { method: 'POST', body }],
+  ])
+}
+
+export const updatePlaylistDetails = (id: string, details: { name?: string; description?: string; public?: boolean }) =>
+  api<null>(`/playlists/${id}`, { method: 'PUT', body: JSON.stringify(details) })
+
+// Adiciona até 100 músicas de cada vez.
+export async function addToPlaylist(id: string, uris: string[], position?: number) {
+  for (let i = 0; i < uris.length; i += 100) {
+    const chunk = uris.slice(i, i + 100)
+    const body = JSON.stringify(position === undefined ? { uris: chunk } : { uris: chunk, position: position + i })
+    await withFallback([
+      [`/playlists/${id}/items`, { method: 'POST', body }],
+      [`/playlists/${id}/tracks`, { method: 'POST', body }],
+    ])
+  }
+}
+
+export async function removeFromPlaylist(id: string, uris: string[]) {
+  for (let i = 0; i < uris.length; i += 100) {
+    const list = uris.slice(i, i + 100).map((uri) => ({ uri }))
+    await withFallback([
+      [`/playlists/${id}/items`, { method: 'DELETE', body: JSON.stringify({ items: list }) }],
+      [`/playlists/${id}/tracks`, { method: 'DELETE', body: JSON.stringify({ tracks: list }) }],
+    ])
+  }
+}
+
+// Move a música na posição "from" para ficar antes de "insertBefore".
+export async function reorderPlaylist(id: string, from: number, insertBefore: number) {
+  const body = JSON.stringify({ range_start: from, insert_before: insertBefore, range_length: 1 })
+  return withFallback<{ snapshot_id: string }>([
+    [`/playlists/${id}/items`, { method: 'PUT', body }],
+    [`/playlists/${id}/tracks`, { method: 'PUT', body }],
+  ])
+}
+
+// No Spotify não se "apaga" uma playlist: deixa-se de a seguir.
+export async function unfollowPlaylist(id: string) {
+  return withFallback([
+    [`/me/library?uris=${encodeURIComponent(`spotify:playlist:${id}`)}`, { method: 'DELETE' }],
+    [`/playlists/${id}/followers`, { method: 'DELETE' }],
+  ])
+}
+
+export const searchTracks = (q: string) =>
+  api<{ tracks: Paging<Track> }>(`/search?type=track&limit=10&q=${encodeURIComponent(q)}`)
+
+// O perfil quase não muda: guardamos o pedido para não o repetir.
+let mePromise: Promise<User> | null = null
+export function getMeCached() {
+  mePromise ??= getMe().catch((e) => {
+    mePromise = null
+    throw e
+  })
+  return mePromise
+}

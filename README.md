@@ -14,7 +14,7 @@ npm run dev
 ## Fases
 
 - [x] **Fase 1:** base, login com Spotify, página inicial
-- [ ] **Fase 2:** criar e editar playlists
+- [x] **Fase 2:** criar e editar playlists (pesquisar, adicionar, remover, reordenar)
 - [ ] **Fase 3:** estatísticas
 - [ ] **Fase 4:** ferramentas de playlists (juntar, duplicados, ordenar…)
 - [x] **Fase 5:** estudo (exames, Pomodoro, progresso, disciplinas)

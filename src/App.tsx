@@ -3,6 +3,7 @@ import Layout from './components/Layout'
 import Callback from './pages/Callback'
 import Home from './pages/Home'
 import Playlists from './pages/Playlists'
+import PlaylistDetail from './pages/PlaylistDetail'
 import Stats from './pages/Stats'
 import Study from './pages/Study'
 
@@ -13,6 +14,7 @@ export default function App() {
       <Route element={<Layout />}>
         <Route path="/" element={<Home />} />
         <Route path="/playlists" element={<Playlists />} />
+        <Route path="/playlists/:id" element={<PlaylistDetail />} />
         <Route path="/estatisticas" element={<Stats />} />
         <Route path="/estudo" element={<Study />} />
         <Route path="*" element={<Navigate to="/" replace />} />
