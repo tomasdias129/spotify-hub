@@ -70,6 +70,25 @@ async function askGemini(key: string, prompt: string, count: number) {
   throw new HttpError(502, lastError || "Nenhum modelo disponível");
 }
 
+// Aceita o nome certo e variações comuns (minúsculas, espaços, outros nomes).
+const KEY_NAMES = ["GEMINI_API_KEY", "GEMINI_KEY", "GOOGLE_API_KEY", "GOOGLE_GEMINI_API_KEY", "GEMINI"];
+function findGeminiKey(): string | null {
+  const env = Deno.env.toObject();
+  for (const [name, value] of Object.entries(env)) {
+    const n = name.trim().toUpperCase().replace(/[\s-]+/g, "_");
+    if (n !== "GEMINI_MODEL" && (KEY_NAMES.includes(n) || n.includes("GEMINI")) && value.trim()) return value.trim();
+  }
+  return null;
+}
+const SYSTEM_PREFIXES = ["SUPABASE_", "SB_", "DENO_", "AWS_", "LAMBDA_"];
+const SYSTEM_NAMES = new Set(["HOME", "PATH", "HOSTNAME", "PWD", "LANG", "TZ", "USER", "SHLVL", "TERM", "EXECUTION_ID", "VERSION"]);
+function customSecretNames() {
+  return Object.keys(Deno.env.toObject())
+    .filter((n) => !SYSTEM_NAMES.has(n) && !SYSTEM_PREFIXES.some((p) => n.startsWith(p)))
+    .map((n) => JSON.stringify(n)) // com aspas, para se verem espaços
+    .sort();
+}
+
 class HttpError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -97,8 +116,14 @@ Deno.serve(async (req) => {
   const count = Math.min(50, Math.max(5, Number(body.count) || 20));
   if (!prompt) return json({ error: "Escreve o que queres ouvir." }, 400);
 
-  const key = Deno.env.get("GEMINI_API_KEY");
-  if (!key) return json({ error: "Falta configurar a chave da Gemini (GEMINI_API_KEY) no Supabase." }, 500);
+  const key = findGeminiKey();
+  if (!key) {
+    // Mostra só os NOMES dos secrets criados por ti (nunca os valores), para ajudar a encontrar o erro.
+    const names = customSecretNames();
+    return json({
+      error: `Falta configurar a chave da Gemini (GEMINI_API_KEY) no Supabase. Secrets encontrados neste projeto: ${names.length ? names.join(", ") : "nenhum"}.`,
+    }, 500);
+  }
 
   // 3. Tem acesso e ainda não passou o limite diário?
   const { data: allowed, error: rpcErr } = await admin.rpc("ai_register_use", { p_user: userData.user.id });
