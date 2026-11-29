@@ -17,4 +17,5 @@ npm run dev
 - [x] **Fase 2:** criar e editar playlists (pesquisar, adicionar, remover, reordenar)
 - [x] **Fase 3:** estatísticas (top músicas e artistas, géneros, recentes)
 - [x] **Fase 4:** ferramentas (top do mês, juntar, duplicados, ordenar, dividir, recentes)
+- [x] **Sincronização:** estudo igual no iPhone e no computador (Supabase)
 - [x] **Fase 5:** estudo (exames, Pomodoro, progresso, disciplinas)

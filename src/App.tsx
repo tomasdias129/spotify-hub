@@ -7,6 +7,7 @@ import PlaylistDetail from './pages/PlaylistDetail'
 import PlaylistTools from './pages/PlaylistTools'
 import Stats from './pages/Stats'
 import Study from './pages/Study'
+import Account from './pages/Account'
 
 export default function App() {
   return (
@@ -19,6 +20,7 @@ export default function App() {
         <Route path="/playlists/:id" element={<PlaylistDetail />} />
         <Route path="/estatisticas" element={<Stats />} />
         <Route path="/estudo" element={<Study />} />
+        <Route path="/conta" element={<Account />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

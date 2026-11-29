@@ -3,6 +3,13 @@
 import { useCallback, useSyncExternalStore } from 'react'
 
 const listeners = new Map<string, Set<() => void>>()
+
+// Permite à sincronização "ver" cada alteração (e marcar datas/apagados).
+type Interceptor = (key: string, oldValue: unknown, next: unknown) => unknown
+const interceptors: Interceptor[] = []
+export function addInterceptor(fn: Interceptor) {
+  interceptors.push(fn)
+}
 const cache = new Map<string, unknown>()
 
 function read<T>(key: string, fallback: T): T {
@@ -24,7 +31,8 @@ export function getStored<T>(key: string, fallback: T): T {
 
 export function setStored<T>(key: string, value: T | ((old: T) => T), fallback?: T) {
   const old = read(key, fallback as T)
-  const next = typeof value === 'function' ? (value as (o: T) => T)(old) : value
+  let next = typeof value === 'function' ? (value as (o: T) => T)(old) : value
+  for (const fn of interceptors) next = fn(key, old, next) as T
   cache.set(key, next)
   try {
     localStorage.setItem(key, JSON.stringify(next))

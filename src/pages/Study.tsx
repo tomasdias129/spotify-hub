@@ -3,6 +3,7 @@ import Pomodoro from './study/Pomodoro'
 import Exams from './study/Exams'
 import Subjects from './study/Subjects'
 import StudyStats from './study/StudyStats'
+import SyncChip from '../components/SyncChip'
 
 const TABS = [
   { id: 'pomodoro', label: '🍅 Pomodoro', el: <Pomodoro /> },
@@ -17,7 +18,10 @@ export default function Study() {
 
   return (
     <div className="page">
-      <h1>Estudo</h1>
+      <div className="page-header">
+        <h1>Estudo</h1>
+        <SyncChip />
+      </div>
       <div className="tabs">
         {TABS.map((t) => (
           <button key={t.id} className={t.id === tab.id ? 'active' : ''} onClick={() => setParams({ tab: t.id }, { replace: true })}>
