@@ -4,6 +4,8 @@ import { getTokens, login } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 import { useSync } from '../lib/sync'
 import { addToPlaylist, api, bestImage, createPlaylist, getMeCached, type Paging, type Track } from '../lib/spotify'
+import { copyText, spotifySearchUrl, stopPreview, togglePreview, usePreviewPlayer } from '../lib/preview'
+import { useEffect } from 'react'
 
 interface Suggestion { title: string; artist: string; track: Track | null; keep: boolean }
 const IDEAS = [
@@ -39,8 +41,16 @@ export default function AiPlaylist() {
   const [created, setCreated] = useState<{ id: string; name: string } | null>(null)
 
   const spotify = !!getTokens()
+  const [toast, setToast] = useState<string | null>(null)
+  const flash = (msg: string) => {
+    setToast(msg)
+    setTimeout(() => setToast((t) => (t === msg ? null : t)), 2200)
+  }
+  // Para o excerto se saíres da página.
+  useEffect(() => stopPreview, [])
 
   async function generate() {
+    stopPreview()
     setError(null)
     setCreated(null)
     setStage('thinking')
@@ -157,28 +167,30 @@ export default function AiPlaylist() {
             </label>
             <span className="muted small">{meta.description}</span>
           </div>
+          <div className="list-tools">
+            <span className="muted small">Toca numa música para copiar · ▶ para ouvir 30 s</span>
+            <button
+              className="btn btn-small"
+              onClick={async () => {
+                const text = songs.map((x) => `${x.track?.name ?? x.title} – ${x.track?.artists[0]?.name ?? x.artist}`).join('\n')
+                if (await copyText(text)) flash(`📋 Lista de ${songs.length} músicas copiada`)
+              }}
+            >
+              📋 Copiar lista
+            </button>
+          </div>
           <ul className="track-list">
             {songs.map((s, i) => (
-              <li key={i}>
-                <div className={`track-row ${spotify && !s.keep ? 'dimmed' : ''}`}>
-                  {s.track ? <img src={bestImage(s.track.album.images, 64)} alt="" /> : <div className="pick-ph">{spotify ? '❓' : '🎵'}</div>}
-                  <div className="track-info">
-                    <strong className="ellipsis">{s.track?.name ?? s.title}</strong>
-                    <span className="muted ellipsis">{s.track ? s.track.artists.map((a) => a.name).join(', ') : spotify ? `${s.artist} · não encontrada no Spotify` : s.artist}</span>
-                  </div>
-                  {s.track && (
-                    <button
-                      className={`add-btn ${s.keep ? 'added' : ''}`}
-                      title={s.keep ? 'Tirar' : 'Pôr de volta'}
-                      onClick={() => setSongs((old) => old.map((x, j) => (j === i ? { ...x, keep: !x.keep } : x)))}
-                    >
-                      {s.keep ? '✓' : '+'}
-                    </button>
-                  )}
-                </div>
-              </li>
+              <SongRow
+                key={i}
+                s={s}
+                spotify={spotify}
+                onToggle={() => setSongs((old) => old.map((x, j) => (j === i ? { ...x, keep: !x.keep } : x)))}
+                onCopied={flash}
+              />
             ))}
           </ul>
+          {toast && <div className="toast" role="status">{toast}</div>}
           {!spotify ? (
             <div className="card connect" style={{ marginTop: 12 }}>
               <p className="muted">Para criar esta playlist no teu Spotify, entra com o Spotify (precisa de Premium).</p>
@@ -199,5 +211,57 @@ export default function AiPlaylist() {
         </>
       )}
     </div>
+  )
+}
+
+function SongRow({ s, spotify, onToggle, onCopied }: { s: Suggestion; spotify: boolean; onToggle: () => void; onCopied: (msg: string) => void }) {
+  const player = usePreviewPlayer()
+  const [art, setArt] = useState<string | null>(null)
+  const title = s.track?.name ?? s.title
+  const artist = s.track?.artists[0]?.name ?? s.artist
+  const key = `${s.title}::${s.artist}`
+  const isMine = player.key === key
+  const cover = s.track ? bestImage(s.track.album.images, 64) : art
+
+  return (
+    <li>
+      <div className={`track-row ${spotify && !s.keep ? 'dimmed' : ''}`}>
+        <button
+          className={`cover-play ${isMine ? player.status : ''}`}
+          title="Ouvir 30 segundos"
+          onClick={async () => {
+            const p = await togglePreview(s.title, s.artist)
+            if (p?.artwork) setArt(p.artwork)
+          }}
+        >
+          {cover ? <img src={cover} alt="" /> : <span className="cover-ph" />}
+          <span className="cover-icon">
+            {isMine && player.status === 'loading' ? '…' : isMine && player.status === 'playing' ? '⏸' : isMine && player.status === 'error' ? '✕' : '▶'}
+          </span>
+          {isMine && player.status === 'playing' && <span className="cover-progress" style={{ width: `${player.progress * 100}%` }} />}
+        </button>
+        <button
+          className="track-info copy-btn"
+          title="Copiar nome e artista"
+          onClick={async () => {
+            if (await copyText(`${title} – ${artist}`)) onCopied(`📋 Copiado: ${title} – ${artist}`)
+          }}
+        >
+          <strong className="ellipsis">{title}</strong>
+          <span className="muted ellipsis">
+            {s.track ? s.track.artists.map((a) => a.name).join(', ') : spotify ? `${s.artist} · não encontrada no Spotify` : s.artist}
+            {isMine && player.status === 'error' && ' · sem excerto'}
+          </span>
+        </button>
+        <a className="icon-btn open-spotify" href={s.track?.external_urls.spotify ?? spotifySearchUrl(s.title, s.artist)} target="_blank" rel="noreferrer" title="Abrir no Spotify">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#1ed760" /><path d="M6.5 9.5c3.6-1.1 7.8-.8 11 1M7 12.6c3-.9 6.4-.6 9.2.9M7.6 15.5c2.4-.6 5-.4 7.2.8" stroke="#000" strokeWidth="1.6" strokeLinecap="round" fill="none" /></svg>
+        </a>
+        {s.track && (
+          <button className={`add-btn ${s.keep ? 'added' : ''}`} title={s.keep ? 'Tirar' : 'Pôr de volta'} onClick={onToggle}>
+            {s.keep ? '✓' : '+'}
+          </button>
+        )}
+      </div>
+    </li>
   )
 }
