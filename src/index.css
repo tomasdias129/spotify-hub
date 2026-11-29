@@ -94,6 +94,9 @@ p { line-height: 1.5; }
 .login p { max-width: 320px; margin: 0 0 24px; }
 
 .home-header { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+.home-header > div { flex: 1; min-width: 0; }
+.btn-small { padding: 8px 16px; font-size: 14px; }
+@media (min-width: 800px) { .mobile-only { display: none; } }
 .avatar { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; }
 
 .now-playing { display: flex; gap: 14px; align-items: center; }

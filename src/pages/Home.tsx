@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { logout } from '../lib/auth'
 import {
   bestImage,
   getCurrentlyPlaying,
@@ -63,7 +64,22 @@ export default function Home() {
     return () => clearInterval(id)
   }, [])
 
-  if (me.error) return <ErrorBox error={me.error} onRetry={me.reload} />
+  if (me.error)
+    return (
+      <div className="page">
+        <ErrorBox error={me.error} onRetry={me.reload} />
+        <button
+          className="btn"
+          style={{ marginTop: 12 }}
+          onClick={() => {
+            logout()
+            window.location.href = import.meta.env.BASE_URL
+          }}
+        >
+          Sair e entrar outra vez
+        </button>
+      </div>
+    )
 
   const name = me.data?.display_name?.split(' ')[0]
 
@@ -80,6 +96,15 @@ export default function Home() {
             <span className="badge">Spotify Free</span>
           )}
         </div>
+        <button
+          className="btn btn-small mobile-only"
+          onClick={() => {
+            logout()
+            window.location.href = import.meta.env.BASE_URL
+          }}
+        >
+          Sair
+        </button>
       </header>
 
       <NowPlaying />
