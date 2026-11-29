@@ -14,6 +14,7 @@ import {
   useTimer,
 } from '../lib/study'
 import { useNow } from '../lib/useNow'
+import { isDue, useCards, useDecks } from '../lib/flashcards'
 
 export default function StudySummary() {
   const [exams] = useExams()
@@ -21,6 +22,9 @@ export default function StudySummary() {
   const [subjects] = useSubjects()
   const [timer] = useTimer()
   const now = useNow(1000, !!timer.endsAt)
+  const [cards] = useCards()
+  const [decks] = useDecks()
+  const dueCards = cards.filter((c) => isDue(c) && decks.some((d) => d.id === c.deckId)).length
 
   const next = [...exams]
     .filter((e) => !e.done && daysUntil(e.date) >= 0)
@@ -29,6 +33,7 @@ export default function StudySummary() {
   const subject = next && subjects.find((s) => s.id === next.subjectId)
 
   return (
+    <>
     <div className="summary-grid">
       <Link to="/estudo?tab=exames" className="card summary">
         <span className="eyebrow orange">📅 Próximo</span>
@@ -58,5 +63,11 @@ export default function StudySummary() {
         )}
       </Link>
     </div>
+    {dueCards > 0 && (
+      <Link to="/estudo?tab=flashcards" className="card summary-flash">
+        🧠 <strong>{dueCards}</strong> {dueCards === 1 ? 'flashcard para rever hoje' : 'flashcards para rever hoje'} →
+      </Link>
+    )}
+    </>
   )
 }

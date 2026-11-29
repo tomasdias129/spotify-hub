@@ -5,7 +5,13 @@ import { supabase } from './supabase'
 import { addInterceptor, getStored, setStored } from './store'
 import { mergeLists, mergeValues, stampChanges, type Item, type ListDoc, type ValueDoc } from './syncMerge'
 
-const LIST_KEYS = { subjects: 'hub.study.subjects', exams: 'hub.study.exams', sessions: 'hub.study.sessions' } as const
+const LIST_KEYS = {
+  subjects: 'hub.study.subjects',
+  exams: 'hub.study.exams',
+  sessions: 'hub.study.sessions',
+  decks: 'hub.study.decks',
+  cards: 'hub.study.cards',
+} as const
 const VALUE_KEYS = { settings: 'hub.study.settings' } as const
 type RemoteKey = keyof typeof LIST_KEYS | keyof typeof VALUE_KEYS
 const META = 'hub.sync.meta' // { deleted: {key: {id: t}}, valueU: {key: t} }

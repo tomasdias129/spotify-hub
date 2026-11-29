@@ -3,11 +3,13 @@ import Pomodoro from './study/Pomodoro'
 import Exams from './study/Exams'
 import Subjects from './study/Subjects'
 import StudyStats from './study/StudyStats'
+import Flashcards from './study/Flashcards'
 import SyncChip from '../components/SyncChip'
 
 const TABS = [
   { id: 'pomodoro', label: '🍅 Pomodoro', el: <Pomodoro /> },
   { id: 'exames', label: '📅 Exames', el: <Exams /> },
+  { id: 'flashcards', label: '🃏 Flashcards', el: <Flashcards /> },
   { id: 'stats', label: '📈 Progresso', el: <StudyStats /> },
   { id: 'disciplinas', label: '🏷️ Disciplinas', el: <Subjects /> },
 ]
