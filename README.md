@@ -17,4 +17,4 @@ npm run dev
 - [ ] **Fase 2:** criar e editar playlists
 - [ ] **Fase 3:** estatísticas
 - [ ] **Fase 4:** ferramentas de playlists (juntar, duplicados, ordenar…)
-- [ ] **Fase 5:** estudo (exames, Pomodoro)
+- [x] **Fase 5:** estudo (exames, Pomodoro, progresso, disciplinas)

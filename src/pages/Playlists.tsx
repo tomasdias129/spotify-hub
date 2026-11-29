@@ -1,8 +1,21 @@
 import { bestImage, getMyPlaylists, playlistTotal } from '../lib/spotify'
 import { useAsync } from '../lib/useAsync'
 import ErrorBox from '../components/ErrorBox'
+import ConnectSpotify from '../components/ConnectSpotify'
+import { getTokens } from '../lib/auth'
 
 export default function Playlists() {
+  if (!getTokens())
+    return (
+      <div className="page">
+        <h1>Playlists</h1>
+        <ConnectSpotify text="Para veres e editares as tuas playlists." />
+      </div>
+    )
+  return <PlaylistsInner />
+}
+
+function PlaylistsInner() {
   const { data, error, loading, reload } = useAsync(() => getMyPlaylists(50))
 
   return (

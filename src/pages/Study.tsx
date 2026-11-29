@@ -1,12 +1,31 @@
+import { useSearchParams } from 'react-router-dom'
+import Pomodoro from './study/Pomodoro'
+import Exams from './study/Exams'
+import Subjects from './study/Subjects'
+import StudyStats from './study/StudyStats'
+
+const TABS = [
+  { id: 'pomodoro', label: '🍅 Pomodoro', el: <Pomodoro /> },
+  { id: 'exames', label: '📅 Exames', el: <Exams /> },
+  { id: 'stats', label: '📈 Progresso', el: <StudyStats /> },
+  { id: 'disciplinas', label: '🏷️ Disciplinas', el: <Subjects /> },
+]
+
 export default function Study() {
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.find((t) => t.id === params.get('tab')) ?? TABS[0]
+
   return (
     <div className="page">
       <h1>Estudo</h1>
-      <div className="card coming-soon">
-        <span className="big">📚</span>
-        <strong>Fase 5</strong>
-        <p className="muted">Exames com contagem decrescente, Pomodoro com estatísticas e a tua playlist de foco.</p>
+      <div className="tabs">
+        {TABS.map((t) => (
+          <button key={t.id} className={t.id === tab.id ? 'active' : ''} onClick={() => setParams({ tab: t.id }, { replace: true })}>
+            {t.label}
+          </button>
+        ))}
       </div>
+      {tab.el}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { logout } from '../lib/auth'
+import { getTokens, logout } from '../lib/auth'
+import TimerWatcher from './TimerWatcher'
 
 const links = [
   { to: '/', label: 'Início', icon: '🏠' },
@@ -22,16 +23,17 @@ export default function Layout() {
             <span className="nav-label">{l.label}</span>
           </NavLink>
         ))}
-        <button
+        {getTokens() && (<button
           className="nav-logout"
           onClick={() => {
             logout()
             window.location.href = import.meta.env.BASE_URL
           }}
         >
-          Sair
-        </button>
+          Sair do Spotify
+        </button>)}
       </nav>
+      <TimerWatcher />
       <main className="content">
         <Outlet />
       </main>

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { logout } from '../lib/auth'
+import { getTokens, logout } from '../lib/auth'
+import ConnectSpotify from '../components/ConnectSpotify'
+import StudySummary from '../components/StudySummary'
 import {
   bestImage,
   getCurrentlyPlaying,
@@ -53,6 +55,38 @@ function NowPlaying() {
 }
 
 export default function Home() {
+  const loggedIn = !!getTokens()
+  return loggedIn ? (
+    <SpotifyHome />
+  ) : (
+    <div className="page">
+      <header className="home-header">
+        <div>
+          <h1>{greeting()} 👋</h1>
+        </div>
+      </header>
+      <StudySummary />
+      <h2>Música</h2>
+      <ConnectSpotify />
+    </div>
+  )
+}
+
+function LogoutButton({ label = 'Sair', className = 'btn btn-small mobile-only' }: { label?: string; className?: string }) {
+  return (
+    <button
+      className={className}
+      onClick={() => {
+        logout()
+        window.location.href = import.meta.env.BASE_URL
+      }}
+    >
+      {label}
+    </button>
+  )
+}
+
+function SpotifyHome() {
   const me = useAsync(getMe)
   const top = useAsync(() => getTopArtists('short_term', 8))
   const recent = useAsync(() => getRecentlyPlayed(15))
@@ -67,17 +101,15 @@ export default function Home() {
   if (me.error)
     return (
       <div className="page">
+        <header className="home-header">
+          <div>
+            <h1>{greeting()} 👋</h1>
+          </div>
+        </header>
+        <StudySummary />
+        <h2>Música</h2>
         <ErrorBox error={me.error} onRetry={me.reload} />
-        <button
-          className="btn"
-          style={{ marginTop: 12 }}
-          onClick={() => {
-            logout()
-            window.location.href = import.meta.env.BASE_URL
-          }}
-        >
-          Sair e entrar outra vez
-        </button>
+        <LogoutButton label="Sair do Spotify e entrar outra vez" className="btn" />
       </div>
     )
 
@@ -96,17 +128,12 @@ export default function Home() {
             <span className="badge">Spotify Free</span>
           )}
         </div>
-        <button
-          className="btn btn-small mobile-only"
-          onClick={() => {
-            logout()
-            window.location.href = import.meta.env.BASE_URL
-          }}
-        >
-          Sair
-        </button>
+        <LogoutButton />
       </header>
 
+      <StudySummary />
+
+      <h2>A tocar</h2>
       <NowPlaying />
 
       <section>
