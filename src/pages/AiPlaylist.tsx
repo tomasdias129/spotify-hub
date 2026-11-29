@@ -49,7 +49,18 @@ export default function AiPlaylist() {
       if (fnError) {
         // Tenta ler a mensagem de erro que a função devolveu.
         const ctx = (fnError as { context?: Response }).context
-        const msg = ctx ? (await ctx.json().catch(() => null))?.error : null
+        let msg: string | null = null
+        if (ctx && typeof ctx.text === 'function') {
+          const raw = await ctx.text().catch(() => '')
+          try {
+            const body = JSON.parse(raw)
+            msg = body.error ?? body.message ?? null
+          } catch {
+            msg = raw || null
+          }
+          if (ctx.status === 546 || ctx.status === 504) msg = 'A IA demorou demasiado a responder. Tenta outra vez (ou pede menos músicas).'
+          else if (msg) msg = `${msg} (${ctx.status})`
+        }
         throw new Error(msg ?? fnError.message)
       }
       setMeta({ name: data.name, description: data.description })

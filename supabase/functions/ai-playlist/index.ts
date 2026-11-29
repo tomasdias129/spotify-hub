@@ -21,7 +21,6 @@ const MODELS = [
   "gemini-2.5-flash",
   "gemini-2.5-flash-lite",
 ].filter(Boolean) as string[];
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const SCHEMA = {
   type: "OBJECT",
@@ -45,36 +44,57 @@ Pick real, well-known recordings that exist on Spotify; use each song's original
 Match the mood, genre, era and language the request asks for, mix popular songs with a few less obvious ones, and never repeat a song.
 Write the playlist name and description in European Portuguese (Portugal), unless the request is written in another language.`;
 
+async function callModel(key: string, model: string, prompt: string, count: number, noThinking: boolean) {
+  const generationConfig: Record<string, unknown> = { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.9 };
+  // Escolher músicas não precisa de "pensar": responde muito mais depressa.
+  if (noThinking) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  const t0 = Date.now();
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    signal: AbortSignal.timeout(25_000),
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM }] },
+      contents: [{ role: "user", parts: [{ text: `Request: ${prompt}\nNumber of songs: ${count}` }] }],
+      generationConfig,
+    }),
+  });
+  // deno-lint-ignore no-explicit-any
+  const data: any = await res.json().catch(() => ({}));
+  console.log(`[gemini] ${model} thinking=${!noThinking} -> ${res.status} em ${Date.now() - t0} ms ${data?.error?.message ?? ""}`);
+  return { res, data };
+}
+
 async function askGemini(key: string, prompt: string, count: number) {
+  const started = Date.now();
   let lastError = "";
   let busy = false;
   for (const model of MODELS) {
-    let res: Response | null = null;
-    let data: any = {};
-    // Até 2 tentativas por modelo quando a Google diz que está ocupada.
-    for (let attempt = 0; attempt < 2; attempt++) {
-      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM }] },
-          contents: [{ role: "user", parts: [{ text: `Request: ${prompt}\nNumber of songs: ${count}` }] }],
-          generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.9 },
-        }),
-      });
-      data = await res.json().catch(() => ({}));
-      if (res.status !== 503 && res.status !== 500) break;
-      if (attempt === 0) await sleep(1500);
+    // Não passar de ~70 s no total (o Supabase corta pedidos muito longos).
+    if (Date.now() - started > 70_000) break;
+    let res: Response;
+    // deno-lint-ignore no-explicit-any
+    let data: any;
+    try {
+      ({ res, data } = await callModel(key, model, prompt, count, true));
+      // Alguns modelos não aceitam desligar o "pensamento": tenta sem essa opção.
+      if (res.status === 400 && /think/i.test(data?.error?.message ?? "")) {
+        ({ res, data } = await callModel(key, model, prompt, count, false));
+      }
+    } catch (e) {
+      console.log(`[gemini] ${model} falhou: ${(e as Error).name} ${(e as Error).message}`);
+      busy = true;
+      lastError = `Modelo ${model} demorou demasiado`;
+      continue;
     }
-    if (!res) continue;
-    if (res.status === 503 || res.status === 500) {
+    if (res.status === 503 || res.status === 500 || res.status === 504) {
       busy = true;
       lastError = `Modelo ${model} ocupado`;
-      continue; // tenta um modelo mais leve
+      continue; // tenta logo um modelo mais leve
     }
     if (res.status === 404) {
       lastError = `Modelo ${model} não encontrado`;
-      continue; // tenta o próximo modelo
+      continue;
     }
     if (res.status === 429) throw new HttpError(429, "Atingiste o limite grátis da Gemini por agora. Tenta mais tarde.");
     if (res.status === 400 || res.status === 403) {
