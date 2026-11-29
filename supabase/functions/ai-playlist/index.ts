@@ -13,7 +13,15 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 // Modelos a tentar por ordem. Podes escolher outro com o secret GEMINI_MODEL.
-const MODELS = [Deno.env.get("GEMINI_MODEL"), "gemini-flash-latest", "gemini-2.5-flash"].filter(Boolean) as string[];
+// Se um estiver sobrecarregado (503), passa ao seguinte.
+const MODELS = [
+  Deno.env.get("GEMINI_MODEL"),
+  "gemini-flash-latest",
+  "gemini-flash-lite-latest",
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+].filter(Boolean) as string[];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const SCHEMA = {
   type: "OBJECT",
@@ -39,17 +47,31 @@ Write the playlist name and description in European Portuguese (Portugal), unles
 
 async function askGemini(key: string, prompt: string, count: number) {
   let lastError = "";
+  let busy = false;
   for (const model of MODELS) {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM }] },
-        contents: [{ role: "user", parts: [{ text: `Request: ${prompt}\nNumber of songs: ${count}` }] }],
-        generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.9 },
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
+    let res: Response | null = null;
+    let data: any = {};
+    // Até 2 tentativas por modelo quando a Google diz que está ocupada.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM }] },
+          contents: [{ role: "user", parts: [{ text: `Request: ${prompt}\nNumber of songs: ${count}` }] }],
+          generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.9 },
+        }),
+      });
+      data = await res.json().catch(() => ({}));
+      if (res.status !== 503 && res.status !== 500) break;
+      if (attempt === 0) await sleep(1500);
+    }
+    if (!res) continue;
+    if (res.status === 503 || res.status === 500) {
+      busy = true;
+      lastError = `Modelo ${model} ocupado`;
+      continue; // tenta um modelo mais leve
+    }
     if (res.status === 404) {
       lastError = `Modelo ${model} não encontrado`;
       continue; // tenta o próximo modelo
@@ -67,6 +89,7 @@ async function askGemini(key: string, prompt: string, count: number) {
     // Por segurança, tira ```json ... ``` se a IA o tiver posto.
     return JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
   }
+  if (busy) throw new HttpError(503, "Os servidores da Gemini estão muito ocupados agora. Tenta outra vez daqui a uns minutos.");
   throw new HttpError(502, lastError || "Nenhum modelo disponível");
 }
 
