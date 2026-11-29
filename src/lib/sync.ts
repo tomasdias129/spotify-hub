@@ -12,7 +12,7 @@ const LIST_KEYS = {
   decks: 'hub.study.decks',
   cards: 'hub.study.cards',
 } as const
-const VALUE_KEYS = { settings: 'hub.study.settings' } as const
+const VALUE_KEYS = { settings: 'hub.study.settings', music: 'hub.music' } as const
 type RemoteKey = keyof typeof LIST_KEYS | keyof typeof VALUE_KEYS
 const META = 'hub.sync.meta' // { deleted: {key: {id: t}}, valueU: {key: t} }
 

@@ -244,3 +244,31 @@ export async function replacePlaylistItems(id: string, uris: string[]) {
   ])
   if (uris.length > 100) await addToPlaylist(id, uris.slice(100))
 }
+
+// ---------- Leitor (precisa de Spotify Premium) ----------
+
+export interface Device { id: string | null; name: string; type: string; is_active: boolean; volume_percent: number | null }
+export interface PlayerState {
+  device: Device
+  is_playing: boolean
+  progress_ms: number | null
+  shuffle_state: boolean
+  item: Track | null
+  context: { uri: string } | null
+}
+
+export const getPlayer = () => api<PlayerState | null>('/me/player')
+export const getDevices = () => api<{ devices: Device[] }>('/me/player/devices')
+const q = (deviceId?: string | null) => (deviceId ? `?device_id=${encodeURIComponent(deviceId)}` : '')
+export const play = (opts: { contextUri?: string; deviceId?: string | null } = {}) =>
+  api<null>(`/me/player/play${q(opts.deviceId)}`, {
+    method: 'PUT',
+    body: JSON.stringify(opts.contextUri ? { context_uri: opts.contextUri } : {}),
+  })
+export const pause = () => api<null>('/me/player/pause', { method: 'PUT' })
+export const nextTrack = () => api<null>('/me/player/next', { method: 'POST' })
+export const previousTrack = () => api<null>('/me/player/previous', { method: 'POST' })
+export const transferPlayback = (deviceId: string, startPlaying = true) =>
+  api<null>('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [deviceId], play: startPlaying }) })
+export const setShuffle = (state: boolean) => api<null>(`/me/player/shuffle?state=${state}`, { method: 'PUT' })
+export const setVolume = (v: number) => api<null>(`/me/player/volume?volume_percent=${Math.round(v)}`, { method: 'PUT' })

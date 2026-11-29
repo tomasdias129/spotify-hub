@@ -15,6 +15,8 @@ import {
 } from '../../lib/study'
 import { unlockAudio } from '../../lib/sound'
 import { useNow } from '../../lib/useNow'
+import { onFocusStart, onFocusStop } from '../../lib/player'
+import FocusMusic from './FocusMusic'
 
 const MODES: { id: TimerMode; label: string }[] = [
   { id: 'focus', label: 'Foco' },
@@ -88,7 +90,13 @@ export default function Pomodoro() {
 
       <div className="timer-buttons">
         {running ? (
-          <button className="btn btn-primary btn-big" onClick={pauseTimer}>
+          <button
+            className="btn btn-primary btn-big"
+            onClick={() => {
+              pauseTimer()
+              if (timer.mode === 'focus') onFocusStop()
+            }}
+          >
             Pausa
           </button>
         ) : (
@@ -97,6 +105,7 @@ export default function Pomodoro() {
             onClick={() => {
               unlockAudio()
               startTimer()
+              if (timer.mode === 'focus') onFocusStart()
             }}
           >
             {isFresh ? 'Começar' : 'Continuar'}
@@ -105,7 +114,7 @@ export default function Pomodoro() {
         {!isFresh && (
           <>
             {timer.mode === 'focus' && (
-              <button className="btn" onClick={finishEarly} title="Guarda os minutos já feitos">
+              <button className="btn" onClick={() => { finishEarly(); onFocusStop() }} title="Guarda os minutos já feitos">
                 Terminar
               </button>
             )}
@@ -115,6 +124,8 @@ export default function Pomodoro() {
           </>
         )}
       </div>
+
+      <FocusMusic />
 
       <details className="settings">
         <summary>⚙️ Definições</summary>

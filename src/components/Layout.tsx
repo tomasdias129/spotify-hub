@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { getTokens, logout } from '../lib/auth'
 import TimerWatcher from './TimerWatcher'
+import MiniPlayer from './MiniPlayer'
 
 const links = [
   { to: '/', label: 'Início', icon: '🏠' },
@@ -34,6 +35,7 @@ export default function Layout() {
         </button>)}
       </nav>
       <TimerWatcher />
+      <MiniPlayer />
       <main className="content">
         <Outlet />
       </main>

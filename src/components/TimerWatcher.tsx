@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { checkTimerFinished, formatClock, remainingOf, useTimer } from '../lib/study'
 import { ding } from '../lib/sound'
 import { useNow } from '../lib/useNow'
+import { onFocusStop } from '../lib/player'
 
 export default function TimerWatcher() {
   const [timer] = useTimer()
@@ -15,6 +16,7 @@ export default function TimerWatcher() {
     const finished = checkTimerFinished(now)
     if (finished) {
       ding()
+      if (finished === 'focus') onFocusStop()
       setToast(finished === 'focus' ? '✅ Pomodoro concluído! Faz uma pausa.' : '⏰ Pausa terminada. Bora estudar!')
     }
   }, [now])
