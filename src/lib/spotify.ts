@@ -73,13 +73,23 @@ export const getCurrentlyPlaying = () =>
   api<{ is_playing: boolean; progress_ms: number; item: Track | null } | null>('/me/player/currently-playing')
 
 export const getRecentlyPlayed = (limit = 20) =>
-  api<{ items: { track: Track; played_at: string }[] }>(`/me/player/recently-played?limit=${limit}`)
+  withSmallerLimit<{ items: { track: Track; played_at: string }[] }>((l) => `/me/player/recently-played?limit=${l}`, limit)
+
+// Se o Spotify recusar um limite grande (regras de 2026), tentamos um menor.
+async function withSmallerLimit<T>(make: (limit: number) => string, limit: number) {
+  try {
+    return await api<T>(make(limit))
+  } catch (e) {
+    if (e instanceof SpotifyError && e.status === 400 && limit > 10) return api<T>(make(10))
+    throw e
+  }
+}
 
 export const getTopArtists = (range: TimeRange = 'short_term', limit = 10) =>
-  api<Paging<Artist>>(`/me/top/artists?time_range=${range}&limit=${limit}`)
+  withSmallerLimit<Paging<Artist>>((l) => `/me/top/artists?time_range=${range}&limit=${l}`, limit)
 
 export const getTopTracks = (range: TimeRange = 'short_term', limit = 10) =>
-  api<Paging<Track>>(`/me/top/tracks?time_range=${range}&limit=${limit}`)
+  withSmallerLimit<Paging<Track>>((l) => `/me/top/tracks?time_range=${range}&limit=${l}`, limit)
 
 export const getMyPlaylists = (limit = 50) => api<Paging<Playlist>>(`/me/playlists?limit=${limit}`)
 
@@ -222,4 +232,15 @@ export function getMeCached() {
     throw e
   })
   return mePromise
+}
+
+// Substitui TODAS as músicas de uma playlist (usado para ordenar e limpar).
+// O Spotify só aceita 100 de cada vez: a 1ª chamada substitui, as outras acrescentam.
+export async function replacePlaylistItems(id: string, uris: string[]) {
+  const first = JSON.stringify({ uris: uris.slice(0, 100) })
+  await withFallback([
+    [`/playlists/${id}/items`, { method: 'PUT', body: first }],
+    [`/playlists/${id}/tracks`, { method: 'PUT', body: first }],
+  ])
+  if (uris.length > 100) await addToPlaylist(id, uris.slice(100))
 }

@@ -84,11 +84,14 @@ function PlaylistsInner() {
     <div className="page">
       <div className="page-header">
         <h1>Playlists</h1>
-        {!creating && (
-          <button className="btn btn-spotify-sm" onClick={() => setCreating(true)}>
-            + Nova playlist
-          </button>
-        )}
+        <div className="header-actions">
+          <Link to="/playlists/ferramentas" className="btn btn-small">🛠️ Ferramentas</Link>
+          {!creating && (
+            <button className="btn btn-spotify-sm" onClick={() => setCreating(true)}>
+              + Nova
+            </button>
+          )}
+        </div>
       </div>
 
       {creating && <NewPlaylistForm onCancel={() => setCreating(false)} />}
