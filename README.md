@@ -20,5 +20,5 @@ npm run dev
 - [x] **Sincronização:** estudo igual no iPhone e no computador (Supabase)
 - [x] **Flashcards** com repetição espaçada
 - [x] **Controlar a música** (mini-leitor, música de foco no Pomodoro)
-- [x] **Playlists com IA** (função Supabase `ai-playlist` + Claude)
+- [x] **Playlists com IA** (função Supabase `ai-playlist` + Gemini, plano grátis)
 - [x] **Fase 5:** estudo (exames, Pomodoro, progresso, disciplinas)

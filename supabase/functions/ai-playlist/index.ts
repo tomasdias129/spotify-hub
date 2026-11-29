@@ -1,7 +1,7 @@
 // Supabase Edge Function: transforma um pedido ("músicas calmas para estudar")
-// numa lista de músicas, usando o Claude. A app depois procura-as no Spotify.
+// numa lista de músicas, usando a IA Gemini da Google (tem plano grátis).
+// A app depois procura cada música no Spotify.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = {
@@ -12,29 +12,69 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
+// Modelos a tentar por ordem. Podes escolher outro com o secret GEMINI_MODEL.
+const MODELS = [Deno.env.get("GEMINI_MODEL"), "gemini-flash-latest", "gemini-2.5-flash"].filter(Boolean) as string[];
+
 const SCHEMA = {
-  type: "object",
+  type: "OBJECT",
   properties: {
-    name: { type: "string", description: "Nome curto e criativo para a playlist" },
-    description: { type: "string", description: "Uma frase a descrever a playlist" },
+    name: { type: "STRING", description: "Nome curto e criativo para a playlist" },
+    description: { type: "STRING", description: "Uma frase a descrever a playlist" },
     songs: {
-      type: "array",
+      type: "ARRAY",
       items: {
-        type: "object",
-        properties: { title: { type: "string" }, artist: { type: "string" } },
+        type: "OBJECT",
+        properties: { title: { type: "STRING" }, artist: { type: "STRING" } },
         required: ["title", "artist"],
-        additionalProperties: false,
       },
     },
   },
   required: ["name", "description", "songs"],
-  additionalProperties: false,
 };
 
 const SYSTEM = `You build Spotify playlists from a short request.
 Pick real, well-known recordings that exist on Spotify; use each song's original title and its main artist exactly as they appear on Spotify.
 Match the mood, genre, era and language the request asks for, mix popular songs with a few less obvious ones, and never repeat a song.
 Write the playlist name and description in European Portuguese (Portugal), unless the request is written in another language.`;
+
+async function askGemini(key: string, prompt: string, count: number) {
+  let lastError = "";
+  for (const model of MODELS) {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM }] },
+        contents: [{ role: "user", parts: [{ text: `Request: ${prompt}\nNumber of songs: ${count}` }] }],
+        generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.9 },
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 404) {
+      lastError = `Modelo ${model} não encontrado`;
+      continue; // tenta o próximo modelo
+    }
+    if (res.status === 429) throw new HttpError(429, "Atingiste o limite grátis da Gemini por agora. Tenta mais tarde.");
+    if (res.status === 400 || res.status === 403) {
+      const msg = data?.error?.message ?? "";
+      if (/api key/i.test(msg)) throw new HttpError(500, "A chave da Gemini é inválida.");
+      throw new HttpError(502, `Erro da IA: ${msg || res.status}`);
+    }
+    if (!res.ok) throw new HttpError(502, `Erro da IA (${res.status}): ${data?.error?.message ?? ""}`);
+
+    const text: string = data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
+    if (!text) throw new HttpError(422, "A IA não conseguiu criar esta playlist. Tenta outro pedido.");
+    // Por segurança, tira ```json ... ``` se a IA o tiver posto.
+    return JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+  }
+  throw new HttpError(502, lastError || "Nenhum modelo disponível");
+}
+
+class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -46,12 +86,7 @@ Deno.serve(async (req) => {
   const { data: userData, error: userErr } = await admin.auth.getUser(token);
   if (userErr || !userData.user) return json({ error: "Tens de entrar na tua conta da Hub (☁️ Sincronização)." }, 401);
 
-  // 2. Tem acesso e ainda não passou o limite diário?
-  const { data: allowed, error: rpcErr } = await admin.rpc("ai_register_use", { p_user: userData.user.id });
-  if (rpcErr) return json({ error: rpcErr.message }, 500);
-  if (!allowed) return json({ error: "Sem acesso à IA ou limite diário atingido." }, 403);
-
-  // 3. Validar o pedido
+  // 2. Validar o pedido
   let body: { prompt?: unknown; count?: unknown };
   try {
     body = await req.json();
@@ -62,31 +97,28 @@ Deno.serve(async (req) => {
   const count = Math.min(50, Math.max(5, Number(body.count) || 20));
   if (!prompt) return json({ error: "Escreve o que queres ouvir." }, 400);
 
-  if (!Deno.env.get("ANTHROPIC_API_KEY")) return json({ error: "Falta configurar a chave da API do Claude no Supabase." }, 500);
+  const key = Deno.env.get("GEMINI_API_KEY");
+  if (!key) return json({ error: "Falta configurar a chave da Gemini (GEMINI_API_KEY) no Supabase." }, 500);
 
-  // 4. Pedir ao Claude
+  // 3. Tem acesso e ainda não passou o limite diário?
+  const { data: allowed, error: rpcErr } = await admin.rpc("ai_register_use", { p_user: userData.user.id });
+  if (rpcErr) return json({ error: rpcErr.message }, 500);
+  if (!allowed) return json({ error: "Sem acesso à IA ou limite diário atingido." }, 403);
+
+  // 4. Pedir à IA
   try {
-    const client = new Anthropic();
-    const response = await client.beta.messages.create({
-      model: "claude-opus-5-5",
-      max_tokens: 16000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
-      system: SYSTEM,
-      messages: [{ role: "user", content: `Request: ${prompt}\nNumber of songs: ${count}` }],
+    const result = await askGemini(key, prompt, count);
+    const songs = Array.isArray(result?.songs) ? result.songs : [];
+    return json({
+      name: String(result?.name ?? "Playlist IA").slice(0, 100),
+      description: String(result?.description ?? "").slice(0, 300),
+      songs: songs
+        .filter((s: { title?: unknown; artist?: unknown }) => typeof s?.title === "string" && typeof s?.artist === "string")
+        .slice(0, count),
     });
-
-    if (response.stop_reason === "refusal") return json({ error: "A IA não conseguiu criar esta playlist. Tenta outro pedido." }, 422);
-    const text = response.content.find((b) => b.type === "text");
-    if (!text || text.type !== "text") return json({ error: "Resposta vazia da IA." }, 502);
-    const result = JSON.parse(text.text);
-    result.songs = (result.songs ?? []).slice(0, count);
-    return json(result);
   } catch (e) {
-    if (e instanceof Anthropic.RateLimitError) return json({ error: "A IA está ocupada. Tenta daqui a um minuto." }, 429);
-    if (e instanceof Anthropic.AuthenticationError) return json({ error: "A chave da API do Claude é inválida." }, 500);
-    if (e instanceof Anthropic.APIError) return json({ error: `Erro da IA (${e.status}): ${e.message}` }, 502);
+    if (e instanceof HttpError) return json({ error: e.message }, e.status);
+    if (e instanceof SyntaxError) return json({ error: "A IA respondeu num formato inesperado. Tenta outra vez." }, 502);
     return json({ error: (e as Error).message }, 500);
   }
 });
