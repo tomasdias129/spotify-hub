@@ -1,0 +1,20 @@
+# Spotify Hub
+
+App pessoal (web + iPhone) para gerir playlists do Spotify, ver estatísticas e organizar o estudo.
+
+🔗 **https://tomasdias129.github.io/spotify-hub/**
+
+## Desenvolvimento
+
+```bash
+npm install
+npm run dev
+```
+
+## Fases
+
+- [x] **Fase 1:** base, login com Spotify, página inicial
+- [ ] **Fase 2:** criar e editar playlists
+- [ ] **Fase 3:** estatísticas
+- [ ] **Fase 4:** ferramentas de playlists (juntar, duplicados, ordenar…)
+- [ ] **Fase 5:** estudo (exames, Pomodoro)
