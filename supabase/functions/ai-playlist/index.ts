@@ -14,13 +14,24 @@ const json = (body: unknown, status = 200) =>
 
 // Modelos a tentar por ordem. Podes escolher outro com o secret GEMINI_MODEL.
 // Se um estiver sobrecarregado (503), passa ao seguinte.
+// Os "lite" vêm primeiro: são rápidos e chegam bem para escolher músicas.
 const MODELS = [
   Deno.env.get("GEMINI_MODEL"),
-  "gemini-flash-latest",
   "gemini-flash-lite-latest",
-  "gemini-2.5-flash",
   "gemini-2.5-flash-lite",
+  "gemini-flash-latest",
+  "gemini-2.5-flash",
 ].filter(Boolean) as string[];
+
+// Formas de pedir, da melhor para a mais simples. Se um modelo recusar
+// uma opção (erro 400), tenta a forma seguinte em vez de desistir.
+type Variant = { thinkingOff: boolean; schema: boolean };
+const VARIANTS: Variant[] = [
+  { thinkingOff: true, schema: true },
+  { thinkingOff: false, schema: true },
+  { thinkingOff: false, schema: false },
+];
+const SCHEMA_HINT = `Answer ONLY with JSON in this exact shape: {"name": string, "description": string, "songs": [{"title": string, "artist": string}]}`;
 
 const SCHEMA = {
   type: "OBJECT",
@@ -44,24 +55,26 @@ Pick real, well-known recordings that exist on Spotify; use each song's original
 Match the mood, genre, era and language the request asks for, mix popular songs with a few less obvious ones, and never repeat a song.
 Write the playlist name and description in European Portuguese (Portugal), unless the request is written in another language.`;
 
-async function callModel(key: string, model: string, prompt: string, count: number, noThinking: boolean) {
-  const generationConfig: Record<string, unknown> = { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.9 };
+async function callModel(key: string, model: string, prompt: string, count: number, v: Variant) {
+  const generationConfig: Record<string, unknown> = { responseMimeType: "application/json", temperature: 0.9 };
+  if (v.schema) generationConfig.responseSchema = SCHEMA;
   // Escolher músicas não precisa de "pensar": responde muito mais depressa.
-  if (noThinking) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  if (v.thinkingOff) generationConfig.thinkingConfig = { thinkingBudget: 0 };
   const t0 = Date.now();
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     signal: AbortSignal.timeout(25_000),
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM }] },
+      systemInstruction: { parts: [{ text: v.schema ? SYSTEM : `${SYSTEM}\n${SCHEMA_HINT}` }] },
       contents: [{ role: "user", parts: [{ text: `Request: ${prompt}\nNumber of songs: ${count}` }] }],
       generationConfig,
     }),
   });
   // deno-lint-ignore no-explicit-any
   const data: any = await res.json().catch(() => ({}));
-  console.log(`[gemini] ${model} thinking=${!noThinking} -> ${res.status} em ${Date.now() - t0} ms ${data?.error?.message ?? ""}`);
+  const detail = data?.error ? `${data.error.message} ${JSON.stringify(data.error.details ?? "").slice(0, 300)}` : "";
+  console.log(`[gemini] ${model} ${JSON.stringify(v)} -> ${res.status} em ${Date.now() - t0} ms ${detail}`);
   return { res, data };
 }
 
@@ -70,46 +83,56 @@ async function askGemini(key: string, prompt: string, count: number) {
   let lastError = "";
   let busy = false;
   for (const model of MODELS) {
-    // Não passar de ~70 s no total (o Supabase corta pedidos muito longos).
-    if (Date.now() - started > 70_000) break;
-    let res: Response;
-    // deno-lint-ignore no-explicit-any
-    let data: any;
-    try {
-      ({ res, data } = await callModel(key, model, prompt, count, true));
-      // Alguns modelos não aceitam desligar o "pensamento": tenta sem essa opção.
-      if (res.status === 400 && /think/i.test(data?.error?.message ?? "")) {
-        ({ res, data } = await callModel(key, model, prompt, count, false));
+    for (const v of VARIANTS) {
+      // Não passar de ~70 s no total (o Supabase corta pedidos muito longos).
+      if (Date.now() - started > 70_000) break;
+      // deno-lint-ignore no-explicit-any
+      let res: Response, data: any;
+      try {
+        ({ res, data } = await callModel(key, model, prompt, count, v));
+      } catch (e) {
+        console.log(`[gemini] ${model} falhou: ${(e as Error).name} ${(e as Error).message}`);
+        busy = true;
+        lastError = `Modelo ${model} demorou demasiado`;
+        break; // modelo lento: passa ao seguinte
       }
-    } catch (e) {
-      console.log(`[gemini] ${model} falhou: ${(e as Error).name} ${(e as Error).message}`);
-      busy = true;
-      lastError = `Modelo ${model} demorou demasiado`;
-      continue;
-    }
-    if (res.status === 503 || res.status === 500 || res.status === 504) {
-      busy = true;
-      lastError = `Modelo ${model} ocupado`;
-      continue; // tenta logo um modelo mais leve
-    }
-    if (res.status === 404) {
-      lastError = `Modelo ${model} não encontrado`;
-      continue;
-    }
-    if (res.status === 429) throw new HttpError(429, "Atingiste o limite grátis da Gemini por agora. Tenta mais tarde.");
-    if (res.status === 400 || res.status === 403) {
-      const msg = data?.error?.message ?? "";
-      if (/api key/i.test(msg)) throw new HttpError(500, "A chave da Gemini é inválida.");
-      throw new HttpError(502, `Erro da IA: ${msg || res.status}`);
-    }
-    if (!res.ok) throw new HttpError(502, `Erro da IA (${res.status}): ${data?.error?.message ?? ""}`);
+      const msg: string = data?.error?.message ?? "";
+      if (res.status === 400 && /api key/i.test(msg)) throw new HttpError(500, "A chave da Gemini é inválida.");
+      if (res.status === 400) {
+        lastError = `Erro da IA: ${msg || res.status}`;
+        continue; // opção recusada: tenta uma forma mais simples
+      }
+      if (res.status === 503 || res.status === 500 || res.status === 504) {
+        busy = true;
+        lastError = `Modelo ${model} ocupado`;
+        break;
+      }
+      if (res.status === 404) {
+        lastError = `Modelo ${model} não encontrado`;
+        break;
+      }
+      if (res.status === 429) throw new HttpError(429, "Atingiste o limite grátis da Gemini por agora. Tenta mais tarde.");
+      if (res.status === 403) throw new HttpError(502, `Erro da IA: ${msg || res.status}`);
+      if (!res.ok) {
+        lastError = `Erro da IA (${res.status}): ${msg}`;
+        break;
+      }
 
-    const text: string = data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
-    if (!text) throw new HttpError(422, "A IA não conseguiu criar esta playlist. Tenta outro pedido.");
-    // Por segurança, tira ```json ... ``` se a IA o tiver posto.
-    return JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+      const text: string = data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
+      if (!text) {
+        lastError = "A IA não conseguiu criar esta playlist. Tenta outro pedido.";
+        break;
+      }
+      try {
+        // Por segurança, tira ```json ... ``` se a IA o tiver posto.
+        return JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+      } catch {
+        lastError = "A IA respondeu num formato inesperado. Tenta outra vez.";
+        continue;
+      }
+    }
   }
-  if (busy) throw new HttpError(503, "Os servidores da Gemini estão muito ocupados agora. Tenta outra vez daqui a uns minutos.");
+  if (busy && !lastError.startsWith("Erro")) throw new HttpError(503, "Os servidores da Gemini estão muito ocupados agora. Tenta outra vez daqui a uns minutos.");
   throw new HttpError(502, lastError || "Nenhum modelo disponível");
 }
 
